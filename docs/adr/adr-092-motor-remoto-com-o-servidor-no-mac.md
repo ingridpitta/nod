@@ -129,4 +129,6 @@ máquina. O túnel SSH do item 6 continua valendo onde já funcionava; passa a s
 
 **Implementação (2026-11-30)** — `src/adapters/http/ponte-escuta.ts` (filtro das rotas, servidor e escuta),
 `src/adapters/http/boot.ts` (`pontePorta`/`NOD_PONTE_PORTA`, a segunda escuta depois do listen e o fechamento),
-`.env.example`. Teste: `tests/unit/http/ponte-escuta.test.ts`.
+`.env.example`. Testes: `tests/unit/http/ponte-escuta.test.ts` (o conjunto de rotas que sobe) e
+`tests/concurrency/ponte-escuta-propria.test.ts` (a fiação: a máquina entra pela porta da ponte com chave de verdade,
+o login do nod diário dá 404 ali e 200 na porta de sempre, e a porta cai no fechamento).

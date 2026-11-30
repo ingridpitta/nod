@@ -32,6 +32,8 @@ export type OpcoesServidorCompleto = {
   computador?: OpcoesBoot["computador"];
   env?: Record<string, string | undefined>;
   intervalos?: OpcoesBoot["intervalos"];
+  /** #418: a porta da escuta própria da ponte; `0` pede porta efêmera. Ausente = ponte desligada, como em produção. */
+  pontePorta?: OpcoesBoot["pontePorta"];
   /**
    * NOD-214: reusa a pessoa de um servidor anterior sobre o mesmo banco (o "processo novo" do deploy). Ausente = uma
    * pessoa nova. Quem passa limpa uma vez só, pelo servidor que a criou.
@@ -103,6 +105,7 @@ export async function servidorCompleto(o: OpcoesServidorCompleto = {}): Promise<
     db,
     dbDono,
     porta: 0,
+    ...(o.pontePorta === undefined ? {} : { pontePorta: o.pontePorta }),
     intervalos: { orquestradorMs: 50, schedulerMs: 200, leaseMs: 200, expiracaoMs: 200, outboxMs: 40, ociosidadeMs: 3_600_000, ...(o.intervalos ?? {}) },
     listarPessoas: (o.envolverListarPessoas ?? ((l) => l))(async () => visiveis.map((p) => ({ tenantId: p.tenantId, id: p.pessoaId }))),
     segredoSessao: SEGREDO_DE_TESTE,
