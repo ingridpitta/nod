@@ -120,10 +120,17 @@ máquina. O túnel SSH do item 6 continua valendo onde já funcionava; passa a s
 - **Quem alcança a porta é a tailnet inteira.** `tailscale serve` não é o Funnel: não vai para a internet. Mas numa
   tailnet com outras pessoas, todas alcançam a ponte. O que protege é a autenticação: chave de máquina, token de turno,
   e o pareamento por código, que só vira chave depois de alguém aprovar na tela (ou com um convite de uso único).
-- **Os cabeçalhos do `tailscale serve` não foram verificados.** O script de instalação monta o próprio endereço a partir
-  de `x-forwarded-proto`/`x-forwarded-host` (`servidorParaScript`), com `NOD_URL_PUBLICA` passando na frente. Se o proxy
-  do Tailscale não mandar esses cabeçalhos, `/api/motor/instalar` responde 400 e o jeito é definir `NOD_URL_PUBLICA`.
-  Conferir isso antes de a parte 3 da #418 automatizar o caminho.
+- **Os cabeçalhos do `tailscale serve`, medidos em 30/11/2026.** O proxy manda `x-forwarded-proto: https` e
+  `x-forwarded-host: <maquina>.<tailnet>.ts.net` — exatamente o que o `servidorParaScript` lê —, então
+  `/api/motor/instalar` monta o endereço certo sem `NOD_URL_PUBLICA`. Medido com um servidor de eco atrás de
+  `tailscale serve --bg <porta>`; a documentação do Tailscale não lista os `x-forwarded-*`, então isto é comportamento
+  observado, não contrato: manter o `NOD_URL_PUBLICA` como saída.
+- **O `serve` também diz quem está chamando, e isso é alavanca para a parte 3.** Junto vêm `tailscale-user-login`,
+  `tailscale-user-name` e `tailscale-user-profile-pic` com a identidade de quem fez a requisição. O tailscaled apaga
+  esses cabeçalhos quando vêm do cliente, para não dar para forjar; não vêm de dispositivo com tag nem pelo Funnel
+  (https://tailscale.com/s/serve-headers). Dá para restringir a ponte a uma lista de logins, e isso responderia o
+  primeiro limite desta lista — mas só vale enquanto a escuta ficar em 127.0.0.1, porque quem alcança a porta direto
+  escreve o cabeçalho que quiser. Anotado, não decidido.
 - **A tela ainda não mostra esta porta.** Nesta emenda a ponte se liga por configuração; "Conectar uma máquina" continua
   falando do túnel. As partes 2 e 3 da #418 são o que transforma isso em caminho sem terminal.
 
