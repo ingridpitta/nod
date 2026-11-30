@@ -1,6 +1,6 @@
 import { request } from "node:http";
 import { describe, expect, it } from "vitest";
-import { CAMINHOS_PUBLICOS_DA_PONTE, escutarPonte, rotasDaPonte } from "../../../src/adapters/http/ponte-escuta.ts";
+import { escutarPonte, rotasDaPonte } from "../../../src/adapters/http/ponte-escuta.ts";
 import { rotasMotor } from "../../../src/adapters/http/rotas/motor.ts";
 import type { Rota } from "../../../src/adapters/http/roteador.ts";
 
@@ -43,8 +43,10 @@ describe("rotasDaPonte", () => {
     // O pareamento do app no celular não é da máquina: fica fora de propósito (emenda à ADR-092).
     expect(daPonte).not.toContain(rotaDeTroca);
     expect(daPonte).not.toContain(rotaDeSaude);
-    // Cada caminho da lista tem dono: nenhum sobrou para trás numa renomeação de rota.
-    for (const caminho of CAMINHOS_PUBLICOS_DA_PONTE) expect(daPonte.some((r) => r.padrao.test(caminho))).toBe(true);
+    // As públicas que sobem são as da lista, e só elas: aqui, as quatro do motor.
+    expect(daPonte.filter((r) => r.publica === true)).toHaveLength(4);
+    // Que cada caminho da lista tenha dono entre as rotas DE VERDADE é o guarda contra renomeação, e ele precisa do app
+    // inteiro: vive em tests/concurrency/ponte-escuta-propria.test.ts.
   });
 });
 
