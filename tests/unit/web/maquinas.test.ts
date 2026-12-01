@@ -166,6 +166,16 @@ describe("Seu espaço › Máquinas (ADR-090)", () => {
     expect(renderMaquinas({ ...com([maquina("vm", "vm-sp")]), onboardingTexto: true } as Estado)).toMatch(/outra rede/i);
   });
 
+  // ADR-151: o Windows é suportado; o passo "comando" não pode falar só de Linux.
+  it("conectar: o passo do comando traz também o comando do Windows, com e sem convite, mas não no túnel do Mac", () => {
+    const sem = renderMaquinas(com([], { conectar: conectar() }));
+    expect(sem).toContain("/windows | iex");
+    expect(sem).not.toContain("na sua máquina Linux");
+    const comC = renderMaquinas(com([], { conectar: conectar({ convite: "C0NV1TE" }) }));
+    expect(comC).toContain("/windows?convite=C0NV1TE&quot; | iex");
+    expect(renderMaquinas(com([], { noMac: true, conectar: conectar() }))).not.toContain("| iex");
+  });
+
   it("depois de aprovar, o Continuar espera a máquina nova aparecer; a escolha dos bots conta os marcados", () => {
     const esperando = renderMaquinas(com([maquina("mac", "MacBook")], { conectar: conectar({ passo: "ias", chavesAntes: ["mac"] }) }));
     expect(esperando).toContain("esperando a máquina terminar de conectar");
