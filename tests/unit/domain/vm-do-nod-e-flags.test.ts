@@ -72,6 +72,20 @@ describe("onde o agente roda (ADR-169)", () => {
     expect(html).toContain("nada é criado nem cobrado");
     expect(secaoOndeRoda(null)).toBe("");
   });
+
+  // NOD-418 (parte 2): "Minha VM" é qualquer máquina Linux da pessoa (ehVmDaPessoa), inclusive o desktop de casa em
+  // outra rede. O subtítulo precisa dizer isso; sem esta afirmação o texto volta a prometer só nuvem sem ninguém ver.
+  it("os subtítulos dizem o que cada opção significa: 'Minha VM' também é uma máquina de casa, até em outra rede", () => {
+    const html = secaoOndeRoda({ opcoes: opcoesOndeRoda([], { vmDoNodLigada: true, planos: PLANOS_VM_DO_NOD_PADRAO }), vmDoNod: { ligada: true, driver: "seco" } });
+    const vm = opcoesOndeRoda([], { vmDoNodLigada: true, planos: PLANOS_VM_DO_NOD_PADRAO }).find((o) => o.id === "vm_da_pessoa")!;
+    expect(vm.descricao).toMatch(/máquina Linux sua/i);
+    expect(vm.descricao).toMatch(/outra rede/i);
+    expect(vm.descricao).toMatch(/em casa/i);
+    expect(html).toMatch(/outra rede/i);
+    const aqui = opcoesOndeRoda([], { vmDoNodLigada: true, planos: PLANOS_VM_DO_NOD_PADRAO }).find((o) => o.id === "maquina_da_pessoa")!;
+    expect(aqui.descricao).toMatch(/contas de IA/i);
+    expect(aqui.descricao).toMatch(/dorme/i);
+  });
 });
 
 describe("flags remotas (ADR-170)", () => {
