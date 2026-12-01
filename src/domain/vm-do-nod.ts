@@ -40,7 +40,7 @@ export function opcoesOndeRoda(maquinas: readonly Pick<MaquinaDto, "plataforma" 
     {
       id: "maquina_da_pessoa",
       titulo: "Este computador",
-      descricao: "O agente roda no seu Mac, Linux ou Windows, com as suas contas de IA. Para quando o computador dorme.",
+      descricao: "O trabalho roda aqui, com as contas de IA deste computador. Para quando ele dorme ou você fecha o nod.",
       emUso: daPessoa.some((m) => !ehVmDaPessoa(m)),
       disponivel: true,
       motivo: null,
@@ -49,7 +49,7 @@ export function opcoesOndeRoda(maquinas: readonly Pick<MaquinaDto, "plataforma" 
     {
       id: "vm_da_pessoa",
       titulo: "Minha VM",
-      descricao: "Uma VM sua, na sua conta de nuvem. Roda com o laptop fechado; o custo é seu.",
+      descricao: "O trabalho roda numa máquina Linux sua — uma VM na nuvem ou um computador que fica ligado em casa, até em outra rede —, com as contas de IA que estão lá. Segue com este computador desligado; o custo é seu.",
       emUso: daPessoa.some(ehVmDaPessoa),
       disponivel: true,
       motivo: null,
