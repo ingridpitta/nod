@@ -160,6 +160,12 @@ describe("Seu espaço › Máquinas (ADR-090)", () => {
     expect(confirmar).toContain('data-act="aprovar-maquina"');
   });
 
+  // NOD-418 (parte 2): o caso da issue é o desktop de casa, em outra rede. A tela precisa dizer que isso vale.
+  it("conectar: a linha diz que a máquina pode estar em outra rede, nos dois modos de texto", () => {
+    expect(renderMaquinas(com([maquina("vm", "vm-sp")]))).toMatch(/outra rede/i);
+    expect(renderMaquinas({ ...com([maquina("vm", "vm-sp")]), onboardingTexto: true } as Estado)).toMatch(/outra rede/i);
+  });
+
   it("depois de aprovar, o Continuar espera a máquina nova aparecer; a escolha dos bots conta os marcados", () => {
     const esperando = renderMaquinas(com([maquina("mac", "MacBook")], { conectar: conectar({ passo: "ias", chavesAntes: ["mac"] }) }));
     expect(esperando).toContain("esperando a máquina terminar de conectar");
