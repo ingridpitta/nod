@@ -176,6 +176,17 @@ describe("Seu espaço › Máquinas (ADR-090)", () => {
     expect(renderMaquinas(com([], { noMac: true, conectar: conectar() }))).not.toContain("| iex");
   });
 
+  // NOD-418 (parte 2): a nota do fim do passo encosta no comando do Windows, que não cria usuário nod. Ela vale para os
+  // dois comandos, e o detalhe do usuário fica no parágrafo do Linux, onde é verdade.
+  it("conectar: a nota do fim do passo não promete o usuário nod para o Windows", () => {
+    const sem = renderMaquinas(com([], { conectar: conectar() }));
+    const nota = /<p class="cx-nota">([^<]*)<\/p>/.exec(sem)?.[1] ?? "";
+    expect(nota).toMatch(/motor/i);
+    expect(nota).toMatch(/código/i);
+    expect(nota).not.toMatch(/usuário nod/i);
+    expect(sem).toMatch(/No Linux o script cria o usuário nod/i);
+  });
+
   it("depois de aprovar, o Continuar espera a máquina nova aparecer; a escolha dos bots conta os marcados", () => {
     const esperando = renderMaquinas(com([maquina("mac", "MacBook")], { conectar: conectar({ passo: "ias", chavesAntes: ["mac"] }) }));
     expect(esperando).toContain("esperando a máquina terminar de conectar");

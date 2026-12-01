@@ -686,16 +686,17 @@ function renderConectar(estado: Estado, c: ConectarMaquina): string {
     const porta = noMac ? (/:(\d+)$/.exec(noMac.api)?.[1] ?? "8888") : "";
     const tunel = `ssh -N -R ${porta}:127.0.0.1:${porta} voce@sua-vm`;
     // ADR-151: sem o túnel, o Windows também serve. No ramo do túnel o endereço é 127.0.0.1 da VM: fica só o Linux.
+    // NOD-418 (parte 2): a nota do fim vale para os dois comandos; o usuário nod é só do Linux (ADR-090) e foi para o parágrafo dele.
     const cmdWin = `irm ${origem}/windows | iex`;
     corpo = `<h3>Rode este comando na ${noMac ? "sua máquina Linux" : "máquina que vai trabalhar"}</h3>
-      <p>No Linux (Debian ou Ubuntu), em qualquer provedor. Para começar, 2 vCPU e 4 GB; com vários bots rodando testes e builds, 4 vCPU e 8 GB. Ela não precisa de porta aberta: é a máquina que procura trabalho no Nod. Use a máquina só para o Nod.</p>
+      <p>No Linux (Debian ou Ubuntu), em qualquer provedor. Para começar, 2 vCPU e 4 GB; com vários bots rodando testes e builds, 4 vCPU e 8 GB. Ela não precisa de porta aberta: é a máquina que procura trabalho no Nod. Use a máquina só para o Nod: no Linux o script cria o usuário nod e roda o motor nele.</p>
       ${noMac ? `<p>Este Nod roda no seu Mac. Antes, abra no Mac um túnel SSH para a VM e deixe-o aberto: com ele a VM enxerga o Nod em ${esc(noMac.api)}, só ela e sem porta aberta na internet.</p>
       <div class="cx-cmd"><code>${esc(tunel)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto: tunel }, vivo: true })}</div>
       <p>Depois, no terminal da VM:</p>` : ""}
       <div class="cx-cmd"><code>${esc(cmd)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto: cmd }, vivo: true })}</div>
       ${noMac ? "" : `<p>Se a máquina for Windows, rode este no PowerShell:</p>
       <div class="cx-cmd"><code>${esc(cmdWin)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto: cmdWin }, vivo: true })}</div>`}
-      <p class="cx-nota">Ele instala o motor, cria o usuário nod e, no fim, mostra um código.</p>
+      <p class="cx-nota">A instalação põe o motor de pé e, no fim, mostra um código.</p>
       <div class="cx-rodape">${fechar}${botao("passo-conectar-maquina", "Apareceu um código", { classe: "pri", dados: { passo: "codigo" } })}</div>`;
   } else if (c.passo === "codigo") {
     corpo = `<h3>Digite o código da máquina</h3>
