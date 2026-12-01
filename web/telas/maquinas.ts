@@ -596,8 +596,8 @@ function grupoFinal(estado: Estado, todas: readonly MaquinaDto[], noMac: boolean
   }
   if (!estado.conectarMaquina) {
     linhas.push(ob
-      ? linhaConfig({ titulo: "Conectar outro computador", detalhe: "Instale o nod nele e entre na sua conta; ele aparece aqui sozinho.", icone: ICONE.mais, controle: { tipo: "link", acao: "conectar-maquina" } })
-      : linhaConfig({ titulo: "Conectar outra máquina", detalhe: "Um Mac, uma VM ou um computador: o passo a passo gera a chave", icone: ICONE.mais, controle: { tipo: "link", acao: "conectar-maquina" } }));
+      ? linhaConfig({ titulo: "Conectar outro computador", detalhe: "Instale o nod nele e entre na sua conta; ele aparece aqui sozinho, mesmo em outra rede.", icone: ICONE.mais, controle: { tipo: "link", acao: "conectar-maquina" } })
+      : linhaConfig({ titulo: "Conectar outra máquina", detalhe: "Um Mac, uma VM ou um computador, até em outra rede: o passo a passo gera a chave", icone: ICONE.mais, controle: { tipo: "link", acao: "conectar-maquina" } }));
   }
   // NOD-94: o atalho só no modo compartilhado (no local o Mac já é o computador) e fora do Conectar.
   if (estado.maquinas && !noMac && !estado.conectarMaquina && !estado.instalarSsh) {
