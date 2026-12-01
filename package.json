@@ -56,6 +56,7 @@
     "computador:orfaos": "node scripts/computadores-orfaos.ts",
     "computador:legado": "node scripts/computador-legado.ts",
     "paridade": "node scripts/paridade.ts",
+    "docs:qr": "node scripts/qr-tailscale.ts",
     "test:computador:elementos": "npm ci --prefix infra/computador && node --test tests/computador/navegador.test.mjs"
   },
   "simple-git-hooks": {
