@@ -92,3 +92,78 @@ export function escutarPonte(porta: number, deps: DepsPonte, host = "127.0.0.1")
     });
   });
 }
+
+/**
+ * NOD-418 (parte 3): a porta da ponte é FIXA, e não sorteada.
+ *
+ * `tailscale serve --bg` grava a configuração no nó e ela sobrevive a reinício — da máquina e do nod. Com porta
+ * sorteada, o `serve` apontaria para uma porta que não existe mais no reinício seguinte e a pessoa veria "está na
+ * tailnet" com o endereço morto. Porta fixa faz a configuração do `serve` continuar valendo depois do reinício.
+ *
+ * definido em 2026-12-01: 8899, fora das faixas comuns de desenvolvimento e vizinha da 8888 da API local (ADR-092).
+ */
+export const PORTA_PADRAO_DA_PONTE = 8899;
+
+/**
+ * A porta efetiva da ponte, em um lugar só: o boot e as rotas têm de concordar, senão a tela liga uma porta e o
+ * `serve` publica outra. NOD_PONTE_PORTA vale quando é inteiro maior que zero; fora disso, a padrão.
+ */
+export function portaEfetivaDaPonte(valor: string | number | undefined | null): number {
+  const n = typeof valor === "number" ? valor : Number(valor ?? Number.NaN);
+  return Number.isInteger(n) && n > 0 ? n : PORTA_PADRAO_DA_PONTE;
+}
+
+/** A porta já está em uso. Erro próprio para a rota virar `porta_ocupada` sem pôr recado do Node na tela. */
+export class PortaDaPonteOcupada extends Error {
+  readonly porta: number;
+  constructor(porta: number) {
+    super("porta_ocupada");
+    this.name = "PortaDaPonteOcupada";
+    this.porta = porta;
+  }
+}
+
+/**
+ * Ligar e desligar a ponte com o nod em pé — é o que a tela de conectar máquina precisa (#418, parte 3). O estado
+ * guardado é só o servidor vivo: a memória de "a pessoa quis" é a configuração do `tailscale serve`, não uma tabela
+ * nossa.
+ *
+ * As chamadas entram numa fila: dois cliques seguidos no botão não sobem dois servidores na mesma porta.
+ */
+export type ControlePonte = {
+  porta(): number | null;
+  ligar(porta: number): Promise<number>;
+  desligar(): Promise<void>;
+};
+
+export function criarControlePonte(deps: () => DepsPonte): ControlePonte {
+  let viva: PonteEscutando | null = null;
+  let fila: Promise<unknown> = Promise.resolve();
+
+  const naFila = <T>(fn: () => Promise<T>): Promise<T> => {
+    const proxima = fila.then(fn, fn);
+    fila = proxima.then(() => undefined, () => undefined);
+    return proxima;
+  };
+
+  return {
+    porta: () => viva?.porta ?? null,
+    ligar: (porta) => naFila(async () => {
+      if (viva !== null && viva.porta === porta) return viva.porta;
+      if (viva !== null) { await viva.fechar(); viva = null; }
+      try {
+        viva = await escutarPonte(porta, deps());
+      } catch (e) {
+        if (e !== null && typeof e === "object" && (e as { code?: unknown }).code === "EADDRINUSE") throw new PortaDaPonteOcupada(porta);
+        throw e;
+      }
+      return viva.porta;
+    }),
+    desligar: () => naFila(async () => {
+      if (viva === null) return;
+      const a = viva;
+      viva = null;
+      await a.fechar();
+    }),
+  };
+}

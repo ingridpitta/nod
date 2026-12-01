@@ -165,6 +165,7 @@ import { comporContas, type ContasMontadas } from "./compor-contas.ts";
 import { situacaoDaConta } from "../../repositories/contas.repo.ts";
 import type { EnviadorEmail } from "../email/enviador.ts";
 import { criarPonteHttpServidor } from "./rotas/ponte.ts";
+import { criarControlePonte, type ControlePonte } from "./ponte-escuta.ts";
 import type { Rota } from "./roteador.ts";
 import { criarRotasAgentes } from "./rotas/agentes.ts";
 import { criarRotasAjustesAprovacao } from "./rotas/ajustes-aprovacao.ts";
@@ -337,6 +338,11 @@ export type App = {
   dentro: DentroDeTx;
   depsDe(trx: Tx, escopo: Escopo): Deps;
   ponte: PonteInternaNod;
+  /**
+   * NOD-418 (parte 3): ligar e desligar a escuta própria da ponte (ponte-escuta.ts) com o nod em pé. O boot sobe a
+   * ponte por aqui, e as rotas de tailnet (modo local) usam o mesmo controle — uma porta só, um dono só.
+   */
+  ponteEscuta: ControlePonte;
   rotas: Rota[];
   /** NOD-345: as contas (NOD_CONTAS); null desligadas. O boot passa ao servidor (sessão revogável + rotas). */
   contas: ContasMontadas | null;
@@ -1724,6 +1730,9 @@ export function comporApp(o: OpcoesCompor): App {
     const eu = (await listarTodas(db)).find((p) => p.tenantId === escopo.tenantId && p.id === escopo.pessoaId) ?? null;
     return papelNoBackoffice(fatos, adminsVoz, eu ? { id: eu.id, email: eu.email } : null);
   }
+  // NOD-418 (parte 3): o controle vive aqui, antes das rotas, e fecha preguiçosamente sobre `rotas` — a ponte só sobe
+  // depois do boot, quando o array já existe. O boot e as rotas de tailnet compartilham este mesmo controle.
+  const ponteEscuta = criarControlePonte(() => ({ rotas, autorizarMaquina, autorizarTokenTurno: (token) => tokens.autorizarComBanco(token) }));
   const rotas: Rota[] = [
     ...criarRotasFrota(depsRotas),
     criarRotaInventario({ inventario }),
@@ -1978,6 +1987,7 @@ export function comporApp(o: OpcoesCompor): App {
     disjuntor,
     depsDe,
     ponte,
+    ponteEscuta,
     rotas,
     contas,
     backoffice: { papel: papelBackoffice },

@@ -1,6 +1,6 @@
 import { request } from "node:http";
 import { describe, expect, it } from "vitest";
-import { CAMINHOS_PUBLICOS_DA_PONTE, escutarPonte, rotasDaPonte } from "../../../src/adapters/http/ponte-escuta.ts";
+import { CAMINHOS_PUBLICOS_DA_PONTE, criarControlePonte, escutarPonte, PORTA_PADRAO_DA_PONTE, portaEfetivaDaPonte, PortaDaPonteOcupada, rotasDaPonte } from "../../../src/adapters/http/ponte-escuta.ts";
 import { rotasMotor } from "../../../src/adapters/http/rotas/motor.ts";
 import type { Rota } from "../../../src/adapters/http/roteador.ts";
 
@@ -89,4 +89,52 @@ describe("a escuta própria da ponte", () => {
       await primeira.fechar();
     }
   });
+});
+
+describe("a porta da ponte (NOD-418, parte 3)", () => {
+  it("a porta padrão é fixa, porque a configuração do `tailscale serve` sobrevive ao reinício", () => {
+    expect(PORTA_PADRAO_DA_PONTE).toBe(8899);
+    expect(Number.isInteger(PORTA_PADRAO_DA_PONTE)).toBe(true);
+  });
+
+  it("NOD_PONTE_PORTA manda quando é inteiro maior que zero; fora disso, a padrão", () => {
+    expect(portaEfetivaDaPonte("9100")).toBe(9100);
+    expect(portaEfetivaDaPonte(9100)).toBe(9100);
+    expect(portaEfetivaDaPonte(undefined)).toBe(PORTA_PADRAO_DA_PONTE);
+    expect(portaEfetivaDaPonte("")).toBe(PORTA_PADRAO_DA_PONTE);
+    expect(portaEfetivaDaPonte("0")).toBe(PORTA_PADRAO_DA_PONTE);
+    expect(portaEfetivaDaPonte("-1")).toBe(PORTA_PADRAO_DA_PONTE);
+    expect(portaEfetivaDaPonte("oito mil")).toBe(PORTA_PADRAO_DA_PONTE);
+    expect(portaEfetivaDaPonte("8899.5")).toBe(PORTA_PADRAO_DA_PONTE);
+  });
+});
+
+describe("ligar e desligar a ponte com o nod em pé (NOD-418, parte 3)", () => {
+  it("ligar duas vezes na mesma porta não sobe duas escutas, e desligar sem ponte não estoura", async () => {
+    const controle = criarControlePonte(() => ({ rotas: [rotaMaquina] }));
+    expect(controle.porta()).toBe(null);
+    await controle.desligar();
+    try {
+      const porta = await controle.ligar(0);
+      expect(porta).toBeGreaterThan(0);
+      expect(await controle.ligar(porta)).toBe(porta);
+      expect(controle.porta()).toBe(porta);
+      expect(await pedir(porta, "/api/maquina/plano")).toMatchObject({ status: 401 });
+    } finally {
+      await controle.desligar();
+    }
+    expect(controle.porta()).toBe(null);
+  }, 15_000);
+
+  it("porta ocupada vira erro nosso, e não recado do Node na tela", async () => {
+    const ocupante = await escutarPonte(0, { rotas: [rotaMaquina] });
+    const controle = criarControlePonte(() => ({ rotas: [rotaMaquina] }));
+    try {
+      await expect(controle.ligar(ocupante.porta)).rejects.toBeInstanceOf(PortaDaPonteOcupada);
+      expect(controle.porta()).toBe(null);
+    } finally {
+      await controle.desligar();
+      await ocupante.fechar();
+    }
+  }, 15_000);
 });
