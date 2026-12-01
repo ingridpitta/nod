@@ -11,6 +11,8 @@ import type { Escopo } from "../../../shared/types.ts";
 import { log } from "../../../obs/log.ts";
 import type { MaquinaConectada } from "./ponte.ts";
 import { emitirChaveMaquina, revogarChaveMaquina } from "../../../use-cases/chaves-maquina.ts";
+import type { EstadoDaTailnet } from "../../../domain/tailnet.ts";
+import { PortaDaPonteOcupada } from "../ponte-escuta.ts";
 import type { Rota } from "../roteador.ts";
 import { executar, type DentroDeTx } from "./dentro-de-tx.ts";
 import { assertUuid } from "../../../use-cases/apoio-l7.ts";
@@ -39,6 +41,18 @@ function nomeDaMaquina(v: unknown): string {
  * máquina só-computador nunca pega turno, então não é escolha de onde o bot trabalha (404, como a inexistente).
  */
 export function rotasMaquinas(deps: { dentro: DentroDeTx; vmDoNod?: { planos: PlanoVmDoNod[]; driver: "seco" | "gcp" }; pareamento: PareamentoMaquina; dispositivo: PareamentoDispositivo; maquinasVivas?: (escopo: Escopo) => MaquinaConectada[]; servidorNoMac?: { api: string }; nuvem?: boolean;
+  /**
+   * NOD-418 (parte 3): pôr a ponte na tailnet desta máquina. Só no modo local, como `servidorNoMac` — no
+   * compartilhado estas rotas não existem, porque não há máquina da pessoa para mexer.
+   */
+  tailnet?: {
+    porta(): number;
+    estado(porta: number): Promise<EstadoDaTailnet>;
+    ligar(porta: number): Promise<EstadoDaTailnet>;
+    desligar(porta: number): Promise<EstadoDaTailnet>;
+    subirPonte(porta: number): Promise<void>;
+    descerPonte(): Promise<void>;
+  };
   /** NOD-94: a máquina do convite `convite` pareou — a instalação por SSH que o criou fica `pronta` com ela. */
   pareadaPorConvite?: (e: { escopo: Escopo; convite: string; maquinaId: string }) => Promise<void> | void }): Rota[] {
   /** ADR-121: só com NOD_MAQUINA_NUVEM=gcp (compor.ts). Sem a flag, o DTO sai igual ao de antes. */
@@ -48,6 +62,7 @@ export function rotasMaquinas(deps: { dentro: DentroDeTx; vmDoNod?: { planos: Pl
         m.maquinaId === null ? [] : [[m.maquinaId, { provedor: m.provedor, estado: estadoParaTela(m.estado), motivo: m.motivo, criadaPeloNod: m.criadaPeloNod, zona: m.ref.zona, dormirAposMin: m.dormirAposMin, estadoDesde: m.estadoDesde }] as const],
       ),
     );
+  const tailnet = deps.tailnet;
   return [
     {
       metodo: "POST", acao: "maquinas.criar_chave",
@@ -172,6 +187,50 @@ export function rotasMaquinas(deps: { dentro: DentroDeTx; vmDoNod?: { planos: Pl
         ctx.json(200, { ok: true });
       },
     },
+    // ── NOD-418 (parte 3): a ponte do nod na tailnet desta máquina (ADR-092) ─────────────────────────────────────────
+    // Três rotas de PESSOA, com cookie, e só no modo local: quem mexe na rede da máquina é quem está sentado nela. Por
+    // isso as duas que escrevem são `arriscada` e `chat: nunca` no catálogo — nenhum bot liga ou desliga isso.
+    // O GET devolve ESTADO, não texto: os comandos de instalar o motor a tela monta a partir do `dns`.
+    ...(tailnet === undefined ? [] : [
+      {
+        metodo: "GET",
+        padrao: /^\/maquinas\/tailnet$/,
+        async handler(ctx) {
+          ctx.json(200, await tailnet.estado(tailnet.porta()));
+        },
+      } satisfies Rota,
+      {
+        metodo: "POST", acao: "maquinas.tailnet_ligar",
+        padrao: /^\/maquinas\/tailnet$/,
+        async handler(ctx) {
+          const porta = tailnet.porta();
+          // A ponte primeiro: sem ela de pé o `serve` publicaria uma porta que não responde. Porta ocupada é um estado da
+          // tela como os outros — nunca um recado do Node, que diria "listen EADDRINUSE" para quem só quer um endereço.
+          try {
+            await tailnet.subirPonte(porta);
+          } catch (e) {
+            if (e instanceof PortaDaPonteOcupada) { ctx.json(200, { tipo: "porta_ocupada", porta } satisfies EstadoDaTailnet); return; }
+            throw e;
+          }
+          const r = await tailnet.ligar(porta);
+          log("info", "tailnet_ligar", { pessoa_id: ctx.escopo.pessoaId, tipo: r.tipo, porta });
+          ctx.json(200, r);
+        },
+      } satisfies Rota,
+      {
+        metodo: "DELETE", acao: "maquinas.tailnet_desligar",
+        padrao: /^\/maquinas\/tailnet$/,
+        async handler(ctx) {
+          const porta = tailnet.porta();
+          const r = await tailnet.desligar(porta);
+          // Com serve de outra coisa, o adaptador recusa e nada foi apagado: a ponte fica de pé, senão a máquina sairia
+          // do ar sem a pessoa ter conseguido desligar nada.
+          if (r.tipo !== "serve_de_outra_coisa") await tailnet.descerPonte();
+          log("info", "tailnet_desligar", { pessoa_id: ctx.escopo.pessoaId, tipo: r.tipo, porta });
+          ctx.json(200, r);
+        },
+      } satisfies Rota,
+    ]),
     // ── ADR-090: as máquinas da pessoa e onde cada bot trabalha ──────────────────────────────────────────────────────
     {
       metodo: "GET",

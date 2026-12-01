@@ -48,6 +48,13 @@ export const ACOES_MAQUINAS = [
   { id: "maquinas.credencial_ssh", titulo: "Mandar a senha ou a chave SSH", risco: "pessoa_confirma", cartaoNoChat: false, chat: { estado: "nunca", motivo: "senha ou chave SSH é segredo: só pelo campo seguro da tela" } },
   { id: "maquinas.confiar_ssh", titulo: "Confiar na nova impressão do servidor SSH", risco: "pessoa_confirma", cartaoNoChat: false, chat: falta },
   { id: "maquinas.cancelar_ssh", titulo: "Cancelar a instalação por SSH", risco: "muda", cartaoNoChat: false, chat: falta },
+  // NOD-418 (parte 3): mexe na configuração de rede da máquina onde o nod roda. Desligar chama `tailscale serve reset`,
+  // que apaga a configuração inteira de serve dela — daí `arriscada`. E `nunca` no chat porque isso é da pessoa, na
+  // tela da máquina em questão: um bot pedindo pela conversa não teria como conferir o que mais está publicado lá.
+  { id: "maquinas.tailnet_ligar", titulo: "Pôr a ponte do nod na sua tailnet", risco: "arriscada", cartaoNoChat: false,
+    chat: { estado: "nunca", motivo: "mexe na rede da máquina onde o nod roda: é a pessoa, na tela dessa máquina" } },
+  { id: "maquinas.tailnet_desligar", titulo: "Tirar a ponte do nod da sua tailnet", risco: "arriscada", cartaoNoChat: false,
+    chat: { estado: "nunca", motivo: "mexe na rede da máquina onde o nod roda: é a pessoa, na tela dessa máquina" } },
   { id: "nuvem.conectar_google", titulo: "Conectar a conta Google da nuvem", risco: "pessoa_confirma", cartaoNoChat: false, chat: { estado: "nunca", motivo: "login OAuth do Google: só no navegador da pessoa" } },
   { id: "nuvem.criar_maquina", titulo: "Criar uma máquina na nuvem", risco: "arriscada", cartaoNoChat: false, chat: falta },
   { id: "nuvem.excluir_maquina", titulo: "Excluir uma máquina da nuvem", risco: "arriscada", cartaoNoChat: false, chat: falta },

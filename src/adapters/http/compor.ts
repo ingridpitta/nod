@@ -165,7 +165,8 @@ import { comporContas, type ContasMontadas } from "./compor-contas.ts";
 import { situacaoDaConta } from "../../repositories/contas.repo.ts";
 import type { EnviadorEmail } from "../email/enviador.ts";
 import { criarPonteHttpServidor } from "./rotas/ponte.ts";
-import { criarControlePonte, type ControlePonte } from "./ponte-escuta.ts";
+import { criarTailscale, type AdaptadorTailnet } from "../rede/tailscale.ts";
+import { criarControlePonte, portaEfetivaDaPonte, type ControlePonte } from "./ponte-escuta.ts";
 import type { Rota } from "./roteador.ts";
 import { criarRotasAgentes } from "./rotas/agentes.ts";
 import { criarRotasAjustesAprovacao } from "./rotas/ajustes-aprovacao.ts";
@@ -330,6 +331,8 @@ export type OpcoesCompor = {
   linear?: FonteLinear;
   /** NOD-132: só em teste — o assinador falso da URL do ZIP. Default: signBlob do IAM, com a flag ligada. */
   assinadorAtualizacaoApp?: AssinadorDeUrl;
+  /** NOD-418 (parte 3): só em teste — o tailscale falso. Default: o binário desta máquina (nenhum = `sem_tailscale`). */
+  tailscale?: AdaptadorTailnet;
 };
 
 export type App = {
@@ -1732,7 +1735,9 @@ export function comporApp(o: OpcoesCompor): App {
   }
   // NOD-418 (parte 3): o controle vive aqui, antes das rotas, e fecha preguiçosamente sobre `rotas` — a ponte só sobe
   // depois do boot, quando o array já existe. O boot e as rotas de tailnet compartilham este mesmo controle.
+  const tailscale = o.tailscale ?? criarTailscale();
   const ponteEscuta = criarControlePonte(() => ({ rotas, autorizarMaquina, autorizarTokenTurno: (token) => tokens.autorizarComBanco(token) }));
+  const portaDaPonte = (): number => portaEfetivaDaPonte(env.NOD_PONTE_PORTA);
   const rotas: Rota[] = [
     ...criarRotasFrota(depsRotas),
     criarRotaInventario({ inventario }),
@@ -1834,7 +1839,10 @@ export function comporApp(o: OpcoesCompor): App {
     ...rotasContasIa({ dentro, logins, dispositivo, compartilhado, onboardingTexto, avisar: avisarContas, maquinaViva: (escopo, id) => ponteHttp.maquinasDaPessoa(escopo).some((m) => m.machineId === id), plataformaDaMaquina: (escopo, id) => ponteHttp.maquinasDaPessoa(escopo).find((m) => m.machineId === id)?.plataforma ?? null, maquinaAtualizaIas: (escopo, id) => ponteHttp.maquinasDaPessoa(escopo).some((m) => m.machineId === id && m.atualizaIas), aoRenomear: (escopo, id, nome) => ponteHttp.renomear(escopo, id, nome), prontosDaPessoa: (escopo) => Object.entries(ponteHttp.harnessesDaPessoa(escopo.pessoaId)).filter(([, inv]) => inv?.estado === "pronto").map(([ia]) => ia as IdHarness) }),
     ...(compartilhado ? rotasInstalacoesSsh({ dentro, instalacoes, dispositivo, ...(env.NOD_URL_PUBLICA ? { urlPublica: env.NOD_URL_PUBLICA } : {}) }) : []),
     ...rotasMcpTokens({ dentro, ...(env.NOD_URL_PUBLICA ? { urlPublica: env.NOD_URL_PUBLICA } : {}) }),
-    ...rotasMaquinas({ dentro, pareamento: criarPareamentoMaquina(relogio), dispositivo, maquinasVivas: (escopo) => ponteHttp.maquinasDaPessoa(escopo), pareadaPorConvite, ...(compartilhado ? {} : { servidorNoMac: { api: `http://127.0.0.1:${numero(env.NOD_API_PORT, 8888)}` } }) , nuvem: nuvemLigada,
+    ...rotasMaquinas({ dentro, pareamento: criarPareamentoMaquina(relogio), dispositivo, maquinasVivas: (escopo) => ponteHttp.maquinasDaPessoa(escopo), pareadaPorConvite, ...(compartilhado ? {} : { servidorNoMac: { api: `http://127.0.0.1:${numero(env.NOD_API_PORT, 8888)}` },
+      // NOD-418 (parte 3): a ponte na tailnet, só no modo local. A porta é a mesma que o boot usa — uma só.
+      tailnet: { porta: portaDaPonte, estado: (p) => tailscale.estado(p), ligar: (p) => tailscale.ligar(p), desligar: (p) => tailscale.desligar(p),
+        subirPonte: async (p) => { await ponteEscuta.ligar(p); }, descerPonte: () => ponteEscuta.desligar() } }) , nuvem: nuvemLigada,
       // ADR-169: a VM do Nod (opção 3) só aparece disponível com NOD_VM_DO_NOD=1; o driver padrão é o seco (nada na nuvem).
       ...(env.NOD_VM_DO_NOD === "1" ? { vmDoNod: { planos: planosDoEnv(env.NOD_VM_DO_NOD_PLANOS), driver: env.NOD_VM_DO_NOD_DRIVER === "gcp" ? "gcp" as const : "seco" as const } } : {}) }),
     ...(nuvemLigada ? rotasNuvem({ dentro, segredo: segredoEfetivo(env.NOD_LOGIN === "google" ? "google" : "stub", env.NOD_SESSAO_SEGREDO), oauth: oauthNuvem(env), conta: o.nuvem?.conta ?? criarContaGcp({ contaFaturamento: env.NOD_NUVEM_CONTA_FATURAMENTO ?? null }), ...(o.nuvem?.fetchImpl ? { fetchImpl: o.nuvem.fetchImpl } : {}), cifrar: (t) => cifrar(t, chave), provedorDa: async (escopo, credencialId) => provedorDaChave(await dentro(escopo, (d) => d.repos.credenciaisNuvem.chaveCifrada(credencialId))), ...(criacaoNuvem ? { registrarConvite: criacaoNuvem.registrarConvite } : {}), agora: relogio }) : []),

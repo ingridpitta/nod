@@ -2,7 +2,7 @@
 
 <!-- Gerado por `npm run paridade` a partir de src/domain/acoes/ (NOD-391, ADR-135). Não edite à mão: a catraca (tests/conformidade/paridade.test.ts) compara. -->
 
-Ações de pessoa que mudam algo: **242**, mais 3 só de leitura. No chat: **81 vivas**, 8 parciais, 104 faltando e 52 que nunca vão para o chat. Piso de vivas: 81.
+Ações de pessoa que mudam algo: **244**, mais 3 só de leitura. No chat: **81 vivas**, 8 parciais, 104 faltando e 54 que nunca vão para o chat. Piso de vivas: 81.
 
 Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrato; **parcial** = o chat faz, mas diverge ou falta parâmetro; **falta** = a onda dona ainda vai ligar; **nunca** = exceção escrita.
 
@@ -120,6 +120,8 @@ Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrat
 | `maquinas.credencial_ssh` | Mandar a senha ou a chave SSH | pessoa_confirma | nunca: senha ou chave SSH é segredo: só pelo campo seguro da tela | `POST ^\/maquinas\/ssh\/(?<id>[^/]+)\/credencial$` |
 | `maquinas.confiar_ssh` | Confiar na nova impressão do servidor SSH | pessoa_confirma | falta (NOD-396) | `POST ^\/maquinas\/ssh\/(?<id>[^/]+)\/confiar-nova$` |
 | `maquinas.cancelar_ssh` | Cancelar a instalação por SSH | muda | falta (NOD-396) | `POST ^\/maquinas\/ssh\/(?<id>[^/]+)\/cancelar$` |
+| `maquinas.tailnet_ligar` | Pôr a ponte do nod na sua tailnet | arriscada | nunca: mexe na rede da máquina onde o nod roda: é a pessoa, na tela dessa máquina | `POST ^\/maquinas\/tailnet$` |
+| `maquinas.tailnet_desligar` | Tirar a ponte do nod da sua tailnet | arriscada | nunca: mexe na rede da máquina onde o nod roda: é a pessoa, na tela dessa máquina | `DELETE ^\/maquinas\/tailnet$` |
 
 ## nuvem
 
