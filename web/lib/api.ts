@@ -25,6 +25,7 @@ import type { TokenMcpEmitidoDto, TokensMcpDto } from "../../src/contracts/mcp.t
 import type { Concessao } from "../../src/contracts/concessao.ts";
 import { cabecalhosDoApp, cabecalhosDoGoogleApp } from "./desafio-app.ts";
 import type { MaquinasDto } from "../../src/contracts/maquina.ts";
+import type { EstadoDaTailnet } from "../../src/domain/tailnet.ts";
 import type { OpcoesOndeRodaDto } from "../../src/contracts/vm-do-nod.ts";
 import type { OpcoesRemover, PreviaRemoverDto, ResultadoRemoverDto } from "../../src/contracts/remover-computador.ts";
 import type { InstalacaoCriadaDto, InstalacaoSshDto, MetodoSsh } from "../../src/contracts/instalacoes-ssh.ts";
@@ -737,6 +738,11 @@ export function criarApi(escopo: Escopo) {
     maquinas: () => get<MaquinasDto>("maquinas"),
     // ADR-169: as três opções de onde o agente roda; o servidor antigo dá 404 e a tela fica como antes.
     ondeRoda: () => get<OpcoesOndeRodaDto>("maquinas/onde-roda"),
+    // NOD-418 (parte 3): a ponte do nod na tailnet desta máquina (modo local). Só lê no GET; o POST e o DELETE
+    // devolvem o estado novo, então a tela nunca precisa pedir de novo depois de agir.
+    tailnet: () => get<EstadoDaTailnet>("maquinas/tailnet"),
+    ligarTailnet: () => post<EstadoDaTailnet>("maquinas/tailnet"),
+    desligarTailnet: () => del<EstadoDaTailnet>("maquinas/tailnet"),
     maquinaDoBot: (agenteId: string, maquinaId: string | null) => pedir<{ agente: Agente }>("PUT", `${base}/agentes/${encodeURIComponent(agenteId)}/maquina`, { maquinaId }),
     moverBots: (maquinaId: string, agentes: string[]) => pedir<{ movidos: number }>("PUT", `${base}/maquinas/${encodeURIComponent(maquinaId)}/bots`, { agentes }),
     maquinaPadrao: (maquinaId: string | null) => pedir<{ padraoId: string | null }>("PUT", `${base}/maquinas/padrao`, { maquinaId }),

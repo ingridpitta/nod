@@ -436,6 +436,14 @@ div.mac-medidor { padding-right: 36px; }
 .cx-bot[aria-checked="true"] .cx-check { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .cx-rodape { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
 
+/* NOD-418 (parte 3): o caminho da tailnet no "Conectar uma máquina" do modo local, e o túnel SSH recolhido atrás dele. */
+.cx-tn { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--raio-12); background: var(--surface-side); }
+.cx-tn .cx-espera { margin-top: 0; border: 0; padding: 0; }
+.cx-tn code { font: var(--fs-corpo-2) var(--font-mono); background: var(--surface-raised); padding: 2px 6px; border-radius: var(--raio-6); }
+.cx-tn .cx-cmd code { background: none; padding: 0; }
+.cx-mais > summary { font-size: var(--fs-corpo-2); color: var(--ink-3); cursor: pointer; }
+.cx-mais[open] { display: flex; flex-direction: column; gap: 10px; }
+
 /* NOD-94 (emenda 11 da ADR-090; protótipo nod-94): "Usar uma máquina só para o computador", instalação por SSH. Erro em
    âmbar (nada aqui é perigo: é algo a conferir), progresso numa linha de 2 px no topo do diálogo e 5 etapas. */
 .ssh-atalho { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: -4px 0 14px; font-size: var(--fs-corpo-2); color: var(--ink-3); }

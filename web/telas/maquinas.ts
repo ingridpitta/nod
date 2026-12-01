@@ -3,6 +3,7 @@ import type { MaquinaDto } from "../../src/contracts/maquina.ts";
 import type { EstaMaquina } from "../../src/contracts/desktop-esta-maquina.ts";
 import type { Agente } from "../../src/contracts/agente.ts";
 import type { ConectarMaquina, Estado } from "../estado/reducer.ts";
+import type { EstadoDaTailnet } from "../../src/domain/tailnet.ts";
 import { rotuloDoMac } from "../lib/aparelho.ts";
 import { ehCelular } from "../lib/celular.ts";
 import { ICONE } from "../lib/icones.ts";
@@ -645,6 +646,73 @@ function contextoDasContas(estado: Estado): ContextoContas | null {
   };
 }
 
+/**
+ * NOD-418 (parte 3): o endereço que a máquina de casa vai usar e os dois comandos de instalação, montados aqui a
+ * partir do `dns` — o servidor devolve estado, não texto. Pela tailnet o caminho é `/api/motor/instalar`: o atalho
+ * `/motor` é um 302 do servidor principal (`src/adapters/http/servidor.ts`) e não existe na escuta da ponte.
+ */
+export function comandosDaTailnet(dns: string): { url: string; unix: string; windows: string } {
+  const url = `https://${dns}`;
+  return { url, unix: `curl -fsSL ${url}/api/motor/instalar | sh`, windows: `irm ${url}/api/motor/instalar-windows | iex` };
+}
+
+/** Uma linha de comando com o botão de copiar que o passo já usa. */
+function linhaDeComando(texto: string): string {
+  return `<div class="cx-cmd"><code>${esc(texto)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto }, vivo: true })}</div>`;
+}
+
+/**
+ * NOD-418 (parte 3): o caminho sem terminal do modo local — o Nod põe a porta da ponte na tailnet pelo `tailscale
+ * serve`. Um ramo por `tipo` de `EstadoDaTailnet`, nenhum sem texto; ausente ou `null` é "ainda não perguntamos" (o
+ * GET sai do handler que abre o passo, não do render). Os desfechos de erro moram no próprio campo `tailnet`: são o
+ * resultado da última coisa que aconteceu, e o botão de tentar de novo refaz o GET, que substitui o campo.
+ */
+function blocoDaTailnet(c: ConectarMaquina): string {
+  const t: EstadoDaTailnet | null = c.tailnet ?? null;
+  const ocupado = c.tailnetOcupado === true;
+  const conferir = (rotulo: string, classe = ""): string =>
+    botao("tailnet-conferir", ocupado ? "Conferindo…" : rotulo, { classe, desabilitado: ocupado, vivo: true });
+  const cartao = (dentro: string): string => `<div class="cx-tn">${dentro}</div>`;
+  if (t === null) {
+    return cartao(`<div class="cx-espera" role="status"><span class="ob-gira" aria-hidden="true"></span><span>Conferindo o Tailscale nesta máquina…</span></div>`);
+  }
+  switch (t.tipo) {
+    case "sem_tailscale":
+      return cartao(`<p>Instale o <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> nas duas máquinas e entre com a mesma conta nas duas. É ele que liga uma à outra sem nenhuma porta aberta na internet.</p>
+        <p>${conferir("Já instalei", "pri")}</p>`);
+    case "desligado":
+      return cartao(`<p>O Tailscale está instalado nesta máquina, mas não está conectado. Abra o app dele e entre na sua conta.</p>
+        <p>${conferir("Já entrei, conferir de novo", "pri")}</p>`);
+    case "pronto":
+      return cartao(`<p>Esta máquina já está na sua tailnet. O Nod pode se publicar nela em <code>${esc(comandosDaTailnet(t.dns).url)}</code>: só quem está na sua conta do Tailscale alcança esse endereço.</p>
+        <p>${botao("tailnet-ligar", ocupado ? "Ligando…" : "Pôr o nod na minha tailnet", { classe: "pri", desabilitado: ocupado, vivo: true })}</p>`);
+    case "ligado": {
+      const cmd = comandosDaTailnet(t.dns);
+      return cartao(`<p>O Nod está na sua tailnet em <code>${esc(cmd.url)}</code>. Rode na máquina que vai trabalhar — no Linux:</p>
+        ${linhaDeComando(cmd.unix)}
+        <p>Ou, se ela for Windows, no PowerShell:</p>
+        ${linhaDeComando(cmd.windows)}
+        <p class="cx-nota">${botao("tailnet-desligar", ocupado ? "Desligando…" : "Tirar o nod da minha tailnet", { classe: "link", desabilitado: ocupado, vivo: true })} — isso limpa a configuração do <code>tailscale serve</code> desta máquina inteira, não só a parte do Nod.</p>`);
+    }
+    case "serve_de_outra_coisa":
+      return cartao(`<p>Já existe outra coisa publicada com o <code>tailscale serve</code> nesta máquina${t.alvos.length > 0 ? `: ${esc(t.alvos.join(", "))}` : ""}. O Nod não mexe nisso: o comando não sabe tirar um alvo só, e o <code>reset</code> apagaria tudo.</p>
+        <p>Desfaça no terminal se quiser que o Nod use esta porta, e confira de novo.</p>
+        <p>${conferir("Conferir de novo")}</p>`);
+    case "porta_ocupada":
+      return cartao(`<p>A porta ${t.porta} já está em uso nesta máquina, então o Nod não conseguiu pôr a ponte nela. Feche quem está usando essa porta, ou escolha outra em <code>NOD_PONTE_PORTA</code> e reinicie o Nod.</p>
+        <p>${conferir("Conferir de novo")}</p>`);
+    case "precisa_liberar_serve":
+      return cartao(`<p>Quem administra a sua tailnet precisa liberar o <code>serve</code> uma vez. ${t.link === null ? "O Tailscale não mandou o link desta vez; ele fica no painel de administração da sua tailnet." : `O próprio Tailscale mandou o link: <a href="${esc(t.link)}" target="_blank" rel="noopener">abrir a liberação</a>.`}</p>
+        <p>${conferir("Já liberei, tentar de novo", "pri")}</p>`);
+    case "precisa_operador":
+      return cartao(`<p>Este sistema pede uma permissão a mais para o Nod mexer no Tailscale. No terminal desta máquina, rode <code>sudo tailscale up --operator=$USER</code> uma vez e confira de novo.</p>
+        <p>${conferir("Conferir de novo")}</p>`);
+    case "falha":
+      return cartao(`<p>Não deu para falar com o Tailscale nesta máquina: ${esc(t.mensagem)}.</p>
+        <p>${conferir("Tentar de novo", "pri")}</p>`);
+  }
+}
+
 function renderConectar(estado: Estado, c: ConectarMaquina): string {
   // ADR-102 (CMJ): com o convite, a tela vê a máquina chegar — sem o passo de digitar o código.
   const comConvite = Boolean(c.convite);
@@ -681,6 +749,8 @@ function renderConectar(estado: Estado, c: ConectarMaquina): string {
     const origem = (globalThis as { location?: { origin?: string } }).location?.origin ?? "";
     // ADR-092: com o servidor no Mac, a VM chega à API deste Mac por um túnel SSH aberto daqui (nada fica exposto na
     // internet); o motor guarda o endereço da API, então o túnel e o comando usam a porta dela, não a desta página.
+    // NOD-418 (parte 3): o túnel deixou de ser o único caminho. Antes dele vem a tailnet, que não pede terminal
+    // nenhum e, por ser um endereço https, é a primeira vez que o Windows cabe no modo local (ADR-151).
     const noMac = estado.maquinas?.servidorNoMac ?? null;
     const cmd = noMac ? `curl -fsSL ${noMac.api}/api/motor/instalar | sh` : `curl -fsSL ${origem}/motor | sh`;
     const porta = noMac ? (/:(\d+)$/.exec(noMac.api)?.[1] ?? "8888") : "";
@@ -688,14 +758,17 @@ function renderConectar(estado: Estado, c: ConectarMaquina): string {
     // ADR-151: sem o túnel, o Windows também serve. No ramo do túnel o endereço é 127.0.0.1 da VM: fica só o Linux.
     // NOD-418 (parte 2): a nota do fim vale para os dois comandos; o usuário nod é só do Linux (ADR-090) e foi para o parágrafo dele.
     const cmdWin = `irm ${origem}/windows | iex`;
-    corpo = `<h3>Rode este comando na ${noMac ? "sua máquina Linux" : "máquina que vai trabalhar"}</h3>
+    corpo = `<h3>Rode este comando na máquina que vai trabalhar</h3>
       <p>No Linux (Debian ou Ubuntu), em qualquer provedor. Para começar, 2 vCPU e 4 GB; com vários bots rodando testes e builds, 4 vCPU e 8 GB. Ela não precisa de porta aberta: é a máquina que procura trabalho no Nod. Use a máquina só para o Nod: no Linux o script cria o usuário nod e roda o motor nele.</p>
-      ${noMac ? `<p>Este Nod roda no seu Mac. Antes, abra no Mac um túnel SSH para a VM e deixe-o aberto: com ele a VM enxerga o Nod em ${esc(noMac.api)}, só ela e sem porta aberta na internet.</p>
-      <div class="cx-cmd"><code>${esc(tunel)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto: tunel }, vivo: true })}</div>
-      <p>Depois, no terminal da VM:</p>` : ""}
-      <div class="cx-cmd"><code>${esc(cmd)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto: cmd }, vivo: true })}</div>
-      ${noMac ? "" : `<p>Se a máquina for Windows, rode este no PowerShell:</p>
-      <div class="cx-cmd"><code>${esc(cmdWin)}</code>${botao("copiar-texto", "Copiar", { classe: "sm", dados: { texto: cmdWin }, vivo: true })}</div>`}
+      ${noMac ? `${blocoDaTailnet(c)}
+      <details class="cx-mais"><summary>Prefiro usar um túnel SSH</summary>
+      <p>Este Nod roda no seu Mac. Abra no Mac um túnel SSH para a máquina e deixe-o aberto: com ele a máquina enxerga o Nod em ${esc(noMac.api)}, só ela e sem porta aberta na internet. Só serve onde a sua conexão alcança a máquina — numa VM de nuvem, por exemplo — e só no Linux, porque o comando do Windows precisa de um endereço https.</p>
+      ${linhaDeComando(tunel)}
+      <p>Depois, no terminal da VM:</p>
+      ${linhaDeComando(cmd)}
+      </details>` : `${linhaDeComando(cmd)}
+      <p>Se a máquina for Windows, rode este no PowerShell:</p>
+      ${linhaDeComando(cmdWin)}`}
       <p class="cx-nota">A instalação põe o motor de pé e, no fim, mostra um código.</p>
       <div class="cx-rodape">${fechar}${botao("passo-conectar-maquina", "Apareceu um código", { classe: "pri", dados: { passo: "codigo" } })}</div>`;
   } else if (c.passo === "codigo") {

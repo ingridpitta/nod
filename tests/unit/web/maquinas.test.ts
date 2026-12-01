@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MaquinaDto } from "../../../src/contracts/maquina.ts";
+import type { EstadoDaTailnet } from "../../../src/domain/tailnet.ts";
 import { estadoInicial, type ConectarMaquina, type Estado } from "../../../web/estado/reducer.ts";
 import { readFileSync } from "node:fs";
 import { proximoItemDoMenu } from "../../../web/lib/linha-config.ts";
@@ -237,6 +238,111 @@ describe("Máquinas: a só-computador (NOD-94)", () => {
     expect(COMANDO_DESLIGAR_COMPUTADOR).toBe("sudo systemctl disable --now nod-motor");
   });
 });
+});
+
+// NOD-418 (parte 3): no modo local, o passo do comando passa a oferecer a tailnet antes do túnel SSH. Quem monta os
+// comandos é a tela, a partir do `dns` que a rota devolve — por isso dá para cobrir o formato sem fixture de servidor.
+describe("NOD-418 (parte 3): o caminho da tailnet no Conectar", () => {
+  const DNS = "desktop-de-exemplo.tailnet.ts.net";
+  const corpo = (tailnet?: EstadoDaTailnet | null): string => {
+    const html = renderMaquinas(com([], { noMac: true, conectar: conectar(tailnet === undefined ? {} : { tailnet }) }));
+    const i = html.indexOf('class="cx-corpo"');
+    return i < 0 ? "" : html.slice(i);
+  };
+  const estados: EstadoDaTailnet[] = [
+    { tipo: "sem_tailscale" },
+    { tipo: "desligado" },
+    { tipo: "pronto", dns: DNS },
+    { tipo: "ligado", dns: DNS, url: `https://${DNS}` },
+    { tipo: "serve_de_outra_coisa", alvos: ["http://127.0.0.1:3000"] },
+    { tipo: "porta_ocupada", porta: 8899 },
+    { tipo: "precisa_liberar_serve", link: "https://login.tailscale.com/f/serve?node=xxxx" },
+    { tipo: "precisa_liberar_serve", link: null },
+    { tipo: "precisa_operador" },
+    { tipo: "falha", mensagem: "o tailscale não respondeu a tempo" },
+  ];
+
+  it("cada estado da tailnet — e o \"ainda não perguntamos\" — rende texto, sem buraco", () => {
+    for (const t of [null, ...estados]) {
+      const html = corpo(t ?? null);
+      const rotulo = t === null ? "null" : t.tipo;
+      expect(html, rotulo).not.toContain("undefined");
+      expect(html, rotulo).not.toContain("[object Object]");
+      // o texto visível (sem as marcações) não pode sair vazio em nenhum ramo
+      const visivel = html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      expect(visivel.length, rotulo).toBeGreaterThan(40);
+    }
+    expect(corpo()).toMatch(/conferindo o tailscale/i);
+    expect(corpo(null)).toMatch(/conferindo o tailscale/i);
+  });
+
+  it("sem tailscale, manda instalar e oferece reconferir; desligado, manda entrar na conta", () => {
+    const sem = corpo({ tipo: "sem_tailscale" });
+    expect(sem).toMatch(/instale o .{0,40}tailscale/i);
+    expect(sem).toContain("https://tailscale.com/download");
+    expect(sem).toContain('data-act="tailnet-conferir"');
+    expect(corpo({ tipo: "desligado" })).toMatch(/n[ãa]o est[áa] conectado/i);
+  });
+
+  it("pronto mostra o endereço que a máquina vai ter e o botão de ligar; nenhum ramo chama funnel", () => {
+    const html = corpo({ tipo: "pronto", dns: DNS });
+    expect(html).toContain(`https://${DNS}`);
+    expect(html).toContain('data-act="tailnet-ligar"');
+    for (const t of [null, ...estados]) expect(corpo(t ?? null)).not.toMatch(/funnel/i);
+  });
+
+  it("ligado mostra os dois comandos com o endereço da tailnet dentro, e o desligar avisa o que apaga", () => {
+    const html = corpo({ tipo: "ligado", dns: DNS, url: `https://${DNS}` });
+    const comandos = [...html.matchAll(/<code>([^<]*)<\/code>/g)].map((m) => m[1] ?? "");
+    const unix = comandos.find((c) => c.includes("/api/motor/instalar |")) ?? "";
+    expect(unix).toMatch(/^curl -fsSL https:\/\//);
+    expect(unix).toContain(`https://${DNS}/api/motor/instalar`);
+    const win = comandos.find((c) => c.includes("iex")) ?? "";
+    expect(win).toContain(`https://${DNS}/api/motor/instalar-windows`);
+    expect(html).toContain('data-act="tailnet-desligar"');
+    expect(html).toMatch(/limpa a configura[çc][ãa]o/i);
+  });
+
+  it("serve de outra coisa não oferece botão que destrua nada; porta ocupada diz a porta", () => {
+    const outra = corpo({ tipo: "serve_de_outra_coisa", alvos: ["http://127.0.0.1:3000"] });
+    expect(outra).toContain("http://127.0.0.1:3000");
+    expect(outra).not.toContain('data-act="tailnet-desligar"');
+    expect(outra).not.toContain('data-act="tailnet-ligar"');
+    expect(corpo({ tipo: "porta_ocupada", porta: 8899 })).toMatch(/8899/);
+  });
+
+  it("precisa liberar o serve mostra o link só quando ele veio, e sempre o tentar de novo", () => {
+    const comLink = corpo({ tipo: "precisa_liberar_serve", link: "https://login.tailscale.com/f/serve?node=xxxx" });
+    expect(comLink).toContain("https://login.tailscale.com/f/serve?node=xxxx");
+    expect(comLink).toContain('data-act="tailnet-conferir"');
+    const semLink = corpo({ tipo: "precisa_liberar_serve", link: null });
+    expect(semLink).not.toContain("login.tailscale.com");
+    expect(semLink).toContain('data-act="tailnet-conferir"');
+  });
+
+  it("o túnel SSH continua alcançável na tela, com os dois comandos de sempre", () => {
+    for (const t of [null, { tipo: "ligado", dns: DNS, url: `https://${DNS}` } as EstadoDaTailnet]) {
+      const html = corpo(t);
+      expect(html).toMatch(/t[úu]nel SSH/i);
+      expect(html).toContain("ssh -N -R 8888:127.0.0.1:8888");
+      expect(html).toContain("curl -fsSL http://127.0.0.1:8888/api/motor/instalar | sh");
+    }
+  });
+
+  it("enquanto uma chamada corre, os três botões ficam desabilitados e o estado aparece", () => {
+    const html = renderMaquinas(com([], { noMac: true, conectar: conectar({ tailnet: { tipo: "pronto", dns: DNS }, tailnetOcupado: true }) }));
+    expect(html).toMatch(/data-act="tailnet-ligar"[^>]* disabled/);
+    expect(html).toMatch(/Ligando…/);
+  });
+
+  it("os três botões existem no main.ts e a api tem os três caminhos", () => {
+    const main = readFileSync(new URL("../../../web/main.ts", import.meta.url), "utf8");
+    for (const act of ["tailnet-conferir", "tailnet-ligar", "tailnet-desligar"]) expect(main).toContain(`"${act}": () =>`);
+    const api = readFileSync(new URL("../../../web/lib/api.ts", import.meta.url), "utf8");
+    expect(api).toMatch(/tailnet: \(\) => get<EstadoDaTailnet>\("maquinas\/tailnet"\)/);
+    expect(api).toMatch(/ligarTailnet: \(\) => post<EstadoDaTailnet>\("maquinas\/tailnet"\)/);
+    expect(api).toMatch(/desligarTailnet: \(\) => del<EstadoDaTailnet>\("maquinas\/tailnet"\)/);
+  });
 });
 
 describe("NOD-367: a máquina na ficha do bot", () => {

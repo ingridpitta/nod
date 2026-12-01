@@ -59,6 +59,7 @@ import { cifrarCodigo } from "./lib/cifra.ts";
 import { criarInstalarSsh, type CampoSegredo } from "./lib/instalar-ssh.ts";
 import type { ContasIaDto } from "../src/contracts/contas-ia.ts";
 import type { Mensagem } from "../src/contracts/mensagem.ts";
+import type { EstadoDaTailnet } from "../src/domain/tailnet.ts";
 import type { EscolhaLoginNavegador, FonteCofre, MudancaLugarNavegador, VistaNavegador } from "../src/contracts/navegador-do-bot.ts";
 import { lembrarFonteDoLogin, NOME_DA_FONTE } from "./lib/navegador-cartoes.ts";
 import { barraSoComAvatares, comArtigo } from "./lib/navegador-vista.ts";
@@ -10573,7 +10574,14 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     const criado = estado.maquinas?.servidorNoMac ? null : await api!.criarConvite().catch(() => null);
     dispatch({ tipo: "conectar-maquina", conectar: { passo: "comando", codigo: "", pedido: null, erro: null, chavesAntes, marcados: [], convite: criado?.convite ?? null, conviteAte: criado?.expiraEm ?? null } });
     if (criado) void esperarConvite(criado.convite, criado.expiraEm);
+    // NOD-418 (parte 3): no modo local, pergunta pela tailnet sem segurar a tela — o campo começa ausente e o passo
+    // "comando" diz "conferindo" enquanto a resposta não chega.
+    if (estado.maquinas?.servidorNoMac) void mexerNaTailnet(() => api!.tailnet());
   }),
+  // NOD-418 (parte 3): pôr e tirar a ponte da tailnet, e reconferir depois de instalar, entrar ou liberar o serve.
+  "tailnet-conferir": () => agir(() => mexerNaTailnet(() => api!.tailnet())),
+  "tailnet-ligar": () => agir(() => mexerNaTailnet(() => api!.ligarTailnet())),
+  "tailnet-desligar": () => agir(() => mexerNaTailnet(() => api!.desligarTailnet())),
   "fechar-conectar-maquina": () => dispatch({ tipo: "conectar-maquina", conectar: null }),
   // NOD-94: "Usar uma máquina só para o computador".
   "ssh-abrir": () => agir(async () => { await instalarSsh.abrir(); focarNovo(); }),
@@ -12734,6 +12742,20 @@ async function esperarConvite(convite: string, ate: number): Promise<void> {
 function atualizarConectar(p: Partial<NonNullable<typeof estado.conectarMaquina>>): void {
   const c = estado.conectarMaquina;
   if (c) dispatch({ tipo: "conectar-maquina", conectar: { ...c, ...p } });
+}
+/**
+ * NOD-418 (parte 3): os três botões da tailnet do passo "comando" (modo local). Um clique de cada vez — enquanto a
+ * chamada corre, `tailnetOcupado` desabilita os três. O desfecho, inclusive o erro, mora no próprio campo `tailnet`:
+ * é o resultado da última coisa que aconteceu, e o botão de tentar de novo refaz o GET, que substitui o campo.
+ */
+async function mexerNaTailnet(fn: () => Promise<EstadoDaTailnet>): Promise<void> {
+  if (!api) return;
+  atualizarConectar({ tailnetOcupado: true });
+  try {
+    atualizarConectar({ tailnet: await fn(), tailnetOcupado: false });
+  } catch {
+    atualizarConectar({ tailnet: { tipo: "falha", mensagem: "o nod não conseguiu falar com o Tailscale nesta máquina" }, tailnetOcupado: false });
+  }
 }
 
 // ---- NOD-96: o computador do bot v2 (um computador por pessoa) ----------------------------------------------------------

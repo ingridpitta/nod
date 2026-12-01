@@ -1,6 +1,7 @@
 import type { Agente, CorAgente, FormaAgente } from "../../src/contracts/agente.ts";
 import type { RespostaSeuComputadorTela } from "../../src/contracts/seu-computador.ts";
 import type { MotivoRecomeco } from "../../src/contracts/turno.ts";
+import type { EstadoDaTailnet } from "../../src/domain/tailnet.ts";
 import { ehMotivoRecomeco } from "../lib/recomeco.ts";
 import { aposReleitura, reduzirCancelamento, type AcaoDoCancelamento, type Cancelamento } from "../lib/cancelar-na-fila.ts";
 import type { AnexoDaConversa } from "../../src/contracts/anexo.ts";
@@ -179,6 +180,15 @@ export type ConectarMaquina = {
   convite?: string | null;
   /** Até quando o convite vale (o servidor diz); a tela para de esperar e mostra a hora. */
   conviteAte?: number | null;
+  /**
+   * NOD-418 (parte 3): o estado da tailnet desta máquina (modo local). Ausente ou `null` = ainda não perguntamos, e a
+   * tela diz "conferindo"; o GET sai do handler que abre o passo "comando", não do render.
+   *
+   * O erro mora aqui dentro, nos tipos `falha`, `precisa_operador` e companhia: um campo só para a tela consultar.
+   */
+  tailnet?: EstadoDaTailnet | null;
+  /** Um clique de cada vez nos três botões de tailnet; o que foi clicado é que troca de texto. */
+  tailnetOcupado?: boolean;
 };
 
 /** NOD-367 (protótipo v2): as seções das Configurações, nesta ordem na lateral. NOD-85: Rotinas entre Agentes e Feedback. */
