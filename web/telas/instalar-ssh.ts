@@ -114,7 +114,9 @@ function erroDoPedido(i: InstalarSsh, p: InstalacaoSshDto): string {
     case "ssh_sem_rota": {
       const outras = (i.instaladoras ?? []).filter((x) => x.id !== p.origemId && !i.tentadas.includes(x.id));
       const privado = ehIpPrivado(p.host) ? ` Endereços ${esc(p.host.split(".").slice(0, 2).join("."))}… só se veem de dentro da mesma rede.` : "";
-      return `<div class="ssh-aviso" role="alert"><p><b>Não consegui chegar a ${esc(p.host)}:${p.porta} a partir ${esc(/^[aeiou]/i.test(nomeDaOrigem(i, p.origemId)) ? "da" : "de")} ${esc(nomeDaOrigem(i, p.origemId))}.</b>${privado} Nada foi instalado.</p></div>
+      // NOD-418 (parte 2): o erro também diz a saída. É só texto: ligar a tailnet sozinho é a parte 3, de outro PR.
+      return `<div class="ssh-aviso" role="alert"><p><b>Não consegui chegar a ${esc(p.host)}:${p.porta} a partir ${esc(/^[aeiou]/i.test(nomeDaOrigem(i, p.origemId)) ? "da" : "de")} ${esc(nomeDaOrigem(i, p.origemId))}.</b>${privado} Nada foi instalado.</p>
+        <p>Se as duas máquinas estão em redes diferentes, ligue as duas numa tailnet — uma rede privada só sua entre os seus aparelhos, como a do Tailscale — e use o endereço que ela dá.</p></div>
         <p class="ssh-acoes-erro">${outras.map((x) => botao("ssh-tentar", `Tentar a partir de ${esc(x.nome)}`, { classe: "sm", dados: { origem: x.id } })).join("")}${botao("ssh-conferir", "Conferir o endereço", { classe: "link" })}</p>
         ${manual(i)}<div class="cl-dialogo-acoes">${fechar}</div>`;
     }
