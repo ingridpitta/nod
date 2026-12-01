@@ -139,3 +139,64 @@ máquina. O túnel SSH do item 6 continua valendo onde já funcionava; passa a s
 `.env.example`. Testes: `tests/unit/http/ponte-escuta.test.ts` (o conjunto de rotas que sobe) e
 `tests/concurrency/ponte-escuta-propria.test.ts` (a fiação: a máquina entra pela porta da ponte com chave de verdade,
 o login do nod diário dá 404 ali e 200 na porta de sempre, e a porta cai no fechamento).
+
+## Emenda de 2026-12-01 — o nod põe a ponte na tailnet (#418, parte 3)
+
+A emenda anterior deixou a ponte com escuta própria, mas quem a punha na rede era a pessoa, no terminal, com
+`tailscale serve --bg <porta>`. A #418 é o desktop de casa: quem tem esse desktop não quer abrir terminal para
+plugá-lo. Esta emenda tira o terminal do caminho — o nod chama o `tailscale` sozinho e a tela mostra o endereço.
+
+**Por que o CLI e não a API do Tailscale.** A API de controle exige uma chave de API da tailnet, que é um segredo novo
+para a pessoa gerar, guardar e rotacionar, e ela não publica porta local nenhuma: `serve` é configuração do
+**tailscaled local**, não do coordenador. O binário já está na máquina (é o que a pessoa instalou para entrar na
+tailnet), já está autenticado e é o mesmo comando que a emenda de 30/11 mandava digitar. Chamamos `tailscale status
+--json`, `tailscale serve status --json`, `tailscale serve --bg <porta>` e `tailscale serve reset`, com `execFile` e
+`shell: false` — nunca uma linha de shell montada com texto da pessoa.
+
+**A porta é um número fixo (8899) e é por isso que o `--bg` pode persistir.** `tailscale serve --bg` sobrevive ao
+reboot: volta sozinho apontando para a porta que recebeu. Se o nod subisse numa porta sorteada, no reinício seguinte o
+serve apontaria para uma porta morta e a máquina de casa pararia de pegar trabalho, calada. Daí a porta fixa e daí o
+boot subir a escuta da ponte quando o serve já aponta para ela (`NOD_PONTE_PORTA` segue valendo para fixar outra).
+
+**A configuração do serve é a memória do estado — não há tabela nova.** O estado da tailnet não é guardado em lugar
+nenhum do nod: ele é lido do `tailscale` a cada pergunta (`status` + `serve status`), e a tabela de precedência que o
+traduz vive no domínio puro (`src/domain/tailnet.ts`). Guardar isso no banco criaria duas verdades que divergem assim
+que alguém mexer no Tailscale por fora.
+
+**Desligar recusa quando há serve de outra coisa.** Medido em 2026-12-01 na versão 1.104.7: o `serve` não sabe remover
+um alvo só; só existe `serve reset`, que apaga a configuração **inteira** do serve desta máquina. Então: se o serve
+publica a nossa porta e mais nada, "Tirar o nod da minha tailnet" roda o `reset` e avisa, no próprio botão, que isso
+limpa a configuração do serve inteira; se há outra coisa publicada ali, a tela mostra o que está lá e **não oferece
+botão nenhum que destrua** — manda desfazer no terminal. Ligar segue a mesma regra: não sobrescreve serve alheio.
+
+**O Windows passa a caber no modo local.** `motor-instalacao-windows.ts` só aceita um endereço `https://…` ou o
+loopback; o túnel SSH entrega `http://127.0.0.1:<porta>` na VM, que não casa, e por isso o ramo do Mac escondia o
+comando do PowerShell. O endereço da tailnet é `https://<maquina>.<tailnet>.ts.net` e casa: é a primeira vez que uma
+máquina Windows entra por um nod que roda no Mac de alguém (ADR-151).
+
+**Funnel está fora de propósito, sempre.** `serve` publica dentro da tailnet; `funnel` publicaria na internet inteira.
+Não há botão, opção escondida nem caminho de código que chame `funnel` — há um teste que falha se a palavra aparecer em
+qualquer argumento passado ao binário.
+
+**O que fica exposto à tailnet, e por que é aceitável aqui.** Com o serve ligado, qualquer aparelho da mesma tailnet
+alcança as rotas da ponte. Duas delas são públicas por natureza — o pedido de pareamento e a troca de código —, e já
+são assim no modo compartilhado, que está exposto à internet inteira. O pedido é limitado por taxa (429
+`muitos_pedidos`), recusa chamada vinda de página (`origin` presente → 403) e **não vira chave de máquina nenhuma até
+alguém aprovar o código na tela do nod**, ou até o pedido trazer um convite de uso único que o próprio nod gerou. O
+resto da ponte continua exigindo chave de máquina ou token de turno. O caso de uso desta fatia é a tailnet pessoal: as
+duas máquinas são da mesma pessoa.
+
+**O filtro por `tailscale-user-login` continua anotado e não decidido.** É ele que responderia a tailnet de empresa,
+com várias pessoas — a emenda de 30/11 mediu que o `serve` manda a identidade de quem chama e que o tailscaled apaga
+esses cabeçalhos quando vêm do cliente. Mas é autorização nova, com decisão de produto junto (quem edita a lista? o
+que acontece com a máquina já pareada quando o login sai dela?), e vira **issue própria**. Até lá, esta fatia é para
+tailnet pessoal, e a emenda de 30/11 segue valendo: o filtro só vale enquanto a escuta ficar em 127.0.0.1.
+
+**Implementação (2026-12-01)** — `src/domain/tailnet.ts` (leitura dos dois JSON, a tabela de precedência e a leitura da
+saída de erro, tudo puro), `src/adapters/rede/tailscale.ts` (o binário, com `execFile` e io injetável),
+`src/adapters/http/ponte-escuta.ts` (porta padrão e um controle de ligar/desligar com o nod de pé),
+`src/adapters/http/compor.ts` e `boot.ts` (a fiação), `src/adapters/http/rotas/maquinas.ts` (`GET`, `POST` e `DELETE`
+de `/api/maquinas/tailnet`), `src/domain/acoes/maquinas.ts` (as duas ações, `arriscada`, fora do chat: mexem na rede da
+máquina onde o nod roda), `web/lib/api.ts`, `web/estado/reducer.ts`, `web/telas/maquinas.ts` e `web/main.ts` (a tela),
+`.env.example`. Testes: `tests/unit/domain/tailnet.test.ts`, `tests/unit/adapters/tailscale.test.ts`,
+`tests/unit/http/ponte-escuta.test.ts` e `tests/unit/web/maquinas.test.ts`.
