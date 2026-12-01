@@ -264,6 +264,17 @@ describe("instalar por SSH: a tela (NOD-94)", () => {
     expect(tela({ fase: "progresso", pedido: pedido({ estado: "erro", motivo: "chave_do_servidor_mudou", impressoes: { antiga: "SHA256:velha", nova: "SHA256:nova" } }) })).toContain("SHA256:nova");
   });
 
+  // NOD-418 (parte 2): "não cheguei lá" também precisa dizer a saída. Só texto: ligar a tailnet sozinho é a parte 3.
+  it("ssh_sem_rota oferece a saída da tailnet, explicada na própria frase e sem prometer automação", () => {
+    const html = tela({ fase: "progresso", pedido: pedido({ estado: "erro", motivo: "ssh_sem_rota", host: "192.168.1.9" }) });
+    expect(html).toMatch(/tailnet/i);
+    expect(html).toMatch(/rede privada/i);
+    expect(html).toMatch(/redes diferentes/i);
+    // a saída é texto, não um botão novo: nenhuma ação de tailnet nesta fatia
+    expect(html).not.toMatch(/data-act="[^"]*tailscale[^"]*"/i);
+    expect(html).not.toMatch(/data-act="[^"]*tailnet[^"]*"/i);
+  });
+
   it("escapa o que vem do servidor", () => {
     const html = tela({ fase: "progresso", pedido: pedido({ estado: "erro", motivo: "instalacao_falhou", host: "<img src=x>", linhas: ["<script>x</script>"] }) });
     expect(html).not.toContain("<script>x");
